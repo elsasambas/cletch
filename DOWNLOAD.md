@@ -1,30 +1,45 @@
-# Download and launch on macOS
+# Download only, then read START.txt
 
-Paste this whole block into the ordinary macOS Terminal. It detects Apple silicon or Intel, downloads the matching complete package, verifies SHA-256, extracts it, and opens the English quick-start instructions.
+Paste this block into ordinary macOS Terminal. It downloads a small helper,
+then runs it to fetch the matching Intel or Apple silicon package. The helper
+verifies the pinned ZIP SHA-256, unpacks it in Downloads, and creates START.txt
+beside Calculator.app. It prints the folder path and the command to read START.txt.
 
-```sh
+If the normal DNS lookup fails, curl retries with Cloudflare DNS-over-HTTPS for
+this download. Cloudflare receives the DNS lookup. System DNS is unchanged.
+
+~~~sh
 (
   set -eu
-  cletch_arch="$(uname -m)"
-  case "$cletch_arch" in arm64|x86_64) ;; *) echo "Unsupported Mac architecture"; exit 1;; esac
-  cletch_dir="$(mktemp -d "$HOME/Downloads/cletch.XXXXXX")"
-  cd "$cletch_dir"
-  cletch_url="https://github.com/elsasambas/cletch/releases/download/v2.08upt.full"
-  curl --fail --location --retry 2 "$cletch_url/cletch-download-$cletch_arch.zip" -o "cletch-download-$cletch_arch.zip"
-  curl --fail --location --retry 2 "$cletch_url/SHA256SUMS.txt" -o SHA256SUMS.txt
-  grep "  cletch-download-$cletch_arch.zip$" SHA256SUMS.txt > CHECKSUM.txt
-  shasum -a 256 -c CHECKSUM.txt
-  ditto -x -k "cletch-download-$cletch_arch.zip" .
-  cd "cletch-$cletch_arch"
-  codesign --verify --deep --strict "./Calculator.app"
-  open ./START-HERE.md
-  open "./Calculator.app"
+  mkdir -p "$HOME/Downloads"
+  cletch_script="$(mktemp "$HOME/Downloads/cletch-download.XXXXXX")"
+  cletch_source="https://raw.githubusercontent.com/elsasambas/cletch/main/scripts/download-macos.sh"
+  curl -fL --connect-timeout 12 --max-time 45 "$cletch_source" -o "$cletch_script" ||
+    curl -fL --doh-url https://1.1.1.1/dns-query --connect-timeout 15 --max-time 45 "$cletch_source" -o "$cletch_script"
+  /bin/sh "$cletch_script"
 )
-```
+~~~
 
-The extracted package stays in the newly created cletch folder in Downloads.
-The app leaves the filter off on launch. See START-HERE.md before service setup.
-The app needs macOS 12 or newer and is locally ad-hoc signed, without Apple notarization.
+Read START.txt to launch the application and configure its optional service.
+Requires macOS 12 or later.
 
-In Calculator enter 198+304=, then +600/4=. In the local sign-in prompt type cletch.
-Use help inside cletch. Use the offline recovery command in START-HERE.md if needed.
+## Why curl could not download
+
+The message “curl: (6) Could not resolve host: github.com” means the DNS resolver
+did not return an IP address for GitHub. It occurs before HTTP. A missing release
+or bad download path cannot cause that specific message.
+
+VPN DNS, a stale resolver, router settings or the current network can cause it.
+The screenshot alone does not identify which one. These commands read the current
+state:
+
+~~~sh
+dscacheutil -q host -a name github.com
+scutil --dns
+curl -I --connect-timeout 10 --max-time 20 https://github.com
+~~~
+
+Try a connected VPN or a phone hotspot if ordinary DNS and DoH both fail.
+Use the offline recovery commands in START.txt if cletch filtering was enabled
+previously. A DNS workaround cannot fix an unavailable route or a VPN client
+blocking the connection.
