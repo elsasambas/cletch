@@ -1,5 +1,7 @@
 # cletch v2.08upt.full build
 
+[Download the ready-to-run Mac packages](https://github.com/elsasambas/cletch/releases/tag/v2.08upt.full) · [Copy-and-paste Terminal download](DOWNLOAD.md) · [Quick start](START-HERE.md)
+
 cletch is a local command console for VPN egress control, connection diagnostics, and OpenSSH forwards. On macOS it opens as **Calculator.app**, using the icon file from the Calculator shipped with the Mac that built the bundle. Its own bundle identifier, service, and files are separate from Apple's Calculator. The inner console is in English. Standard macOS authorization dialogs follow the system language.
 
 ## Start here on macOS
