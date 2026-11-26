@@ -1,0 +1,251 @@
+#!/usr/bin/python3 -I
+"""Run an isolated two-hop WireGuard client inside an administrator-owned Linux guest."""
+import argparse
+from dataclasses import dataclass
+import ipaddress
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import time
+
+FIRST = "cletch-hop"
+FINAL = "cletch-app"
+OUTER = "cletch0"
+INNER = "cletch1"
+OWNER = Path("/run/cletch-guest.owner")
+LOCK = Path("/run/cletch-guest.lock")
+DNS_DIR = Path("/etc/netns") / FINAL
+CONFIG = Path("/etc/cletch")
+SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+@dataclass
+class Peer:
+    config: str
+    addresses: list
+    families: set
+    endpoint_version: int
+    mtu: int
+    dns: list
+
+
+def parse_config(source, default_mtu=1280):
+    interface, peer = {}, {}
+    section = None
+    interface_keys = {"PrivateKey", "Address", "DNS", "MTU", "ListenPort"}
+    peer_keys = {"PublicKey", "PresharedKey", "Endpoint", "AllowedIPs", "PersistentKeepalive"}
+    for line in source.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line == "[Interface]" and section is None:
+            section = interface
+        elif line == "[Peer]" and section is interface:
+            section = peer
+        else:
+            key, sep, value = line.partition("=")
+            key, value = key.strip(), value.strip()
+            fields = interface_keys if section is interface else peer_keys
+            if section is None or not sep or key not in fields or key in section or not value:
+                raise ValueError("Use one [Interface] and one [Peer]. Shell hooks and policy directives are unsupported.")
+            section[key] = value
+    for row, key in ((interface, "PrivateKey"), (peer, "PublicKey")):
+        if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", row.get(key, "")):
+            raise ValueError("A valid WireGuard private and peer public key are required")
+    if "PresharedKey" in peer and not re.fullmatch(r"[A-Za-z0-9+/]{43}=", peer["PresharedKey"]):
+        raise ValueError("Invalid WireGuard preshared key")
+    addresses = [ipaddress.ip_interface(item.strip()) for item in interface.get("Address", "").split(",")]
+    if any(value.ip.is_loopback or value.ip.is_multicast or value.ip.is_unspecified or value.ip.is_link_local for value in addresses):
+        raise ValueError("WireGuard addresses must be non-link-local unicast")
+    families = {address.version for address in addresses}
+    full = {4: "0.0.0.0/0", 6: "::/0"}
+    allowed = {str(ipaddress.ip_network(item.strip())) for item in peer.get("AllowedIPs", "").split(",")}
+    if 4 not in families or allowed != {full[version] for version in families}:
+        raise ValueError("IPv4 /0 is required. Add IPv6 address and ::/0 together for a dual-stack hop.")
+    match = re.fullmatch(r"(\[[0-9A-Fa-f:]+\]|[0-9.]+):(\d{1,5})", peer.get("Endpoint", ""))
+    if not match or not 1 <= int(match[2]) <= 65535:
+        raise ValueError("Each Endpoint needs a numeric IP and port (use brackets around IPv6)")
+    endpoint = ipaddress.ip_address(match[1].strip("[]"))
+    if endpoint.is_loopback or endpoint.is_multicast or endpoint.is_unspecified or endpoint.is_link_local:
+        raise ValueError("Invalid WireGuard endpoint address")
+    mtu = int(interface.get("MTU", str(default_mtu)))
+    if not 1280 <= mtu <= 1440:
+        raise ValueError("MTU must be 1280 to 1440 inside this stack")
+    dns = [ipaddress.ip_address(item.strip()) for item in interface["DNS"].split(",")] if "DNS" in interface else []
+    if any(item.version not in families or item.is_loopback or item.is_link_local or item.is_multicast or item.is_unspecified for item in dns):
+        raise ValueError("DNS must use a routable IP in an enabled address family")
+    keepalive = int(peer.setdefault("PersistentKeepalive", "25"))
+    if not 0 <= keepalive <= 65535:
+        raise ValueError("Invalid WireGuard keepalive interval")
+    rows = ["[Interface]", "PrivateKey = " + interface["PrivateKey"], "[Peer]"]
+    rows.extend(key + " = " + value for key, value in peer.items())
+    return Peer("\n".join(rows) + "\n", addresses, families, endpoint.version, mtu, dns)
+
+
+def secure_config(name):
+    with os.fdopen(os.open(CONFIG / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), encoding="utf-8") as handle:
+        file = os.fstat(handle.fileno())
+        if file.st_uid != 0 or file.st_mode & 0o077 or not stat.S_ISREG(file.st_mode) or file.st_size > 32768:
+            raise ValueError(f"{name} must be a root-owned 0600 regular file")
+        return parse_config(handle.read(32769), 1400 if name == "guest-outer.conf" else 1280)
+
+
+def command(*args, data=None, optional=False, timeout=8):
+    result = subprocess.run(args, input=data, capture_output=True, text=True, timeout=timeout, env={"PATH": SYSTEM_PATH, "LANG": "C"})
+    if result.returncode and not optional:
+        raise RuntimeError(args[0] + " failed: " + (result.stderr or str(result.returncode))[:220].strip())
+    return result.stdout if result.returncode == 0 else ""
+
+
+def namespaces():
+    return {line.split()[0] for line in command("ip", "netns", "list").splitlines() if line.strip()}
+
+
+def ip(ns, *args, optional=False):
+    prefix = ("ip", "-n", ns) if ns else ("ip",)
+    return command(*prefix, *args, optional=optional)
+
+
+def wg(ns, *args, data=None, optional=False):
+    try:
+        return command("ip", "netns", "exec", ns, "wg", *args, data=data, optional=optional)
+    except (RuntimeError, subprocess.TimeoutExpired):
+        if data is not None:
+            raise RuntimeError(f"WireGuard could not apply the configuration in {ns}") from None
+        raise
+
+
+def create_hop(birth, destination, dev, peer):
+    ip(birth, "link", "add", dev, "type", "wireguard")
+    ip(birth, "link", "set", dev, "netns", destination)
+    wg(destination, "setconf", dev, "/dev/stdin", data=peer.config)
+    for address in peer.addresses:
+        ip(destination, f"-{address.version}", "address", "add", str(address), "dev", dev)
+    ip(destination, "link", "set", "dev", dev, "mtu", str(peer.mtu), "up")
+    for family in sorted(peer.families):
+        ip(destination, f"-{family}", "route", "replace", "default", "dev", dev)
+
+
+def down():
+    if not OWNER.exists():
+        return
+    current = namespaces()
+    if FINAL in current:
+        ip(FINAL, "link", "delete", INNER, optional=True)
+        ip(None, "netns", "delete", FINAL)
+    if FIRST in current:
+        ip(FIRST, "link", "delete", INNER, optional=True)  # A failure may leave it in its birth namespace.
+        ip(FIRST, "link", "delete", OUTER, optional=True)
+        ip(None, "netns", "delete", FIRST)
+    ip(None, "link", "delete", OUTER, optional=True)
+    if DNS_DIR.is_dir():
+        (DNS_DIR / "resolv.conf").unlink(missing_ok=True)
+        DNS_DIR.rmdir()
+    OWNER.unlink()
+
+
+def up():
+    if OWNER.exists() or {FIRST, FINAL} & namespaces() or DNS_DIR.exists() or ip(None, "link", "show", OUTER, optional=True):
+        raise RuntimeError("A cletch namespace already exists. Inspect status; use down for an owned stack.")
+    outer = secure_config("guest-outer.conf")
+    inner = secure_config("guest-inner.conf")
+    if inner.endpoint_version not in outer.families:
+        raise ValueError("The outer guest hop cannot route the inner endpoint's IP family")
+    if not inner.dns:
+        raise ValueError("Specify a numeric DNS resolver in guest-inner.conf")
+    if outer.mtu < inner.mtu + (80 if inner.endpoint_version == 6 else 60):
+        raise ValueError("The outer MTU must leave room for inner WireGuard overhead. Try 1400 and 1280.")
+    OWNER.touch(mode=0o600, exist_ok=False)
+    try:
+        for ns in (FIRST, FINAL):
+            ip(None, "netns", "add", ns)
+            ip(ns, "link", "set", "lo", "up")
+        DNS_DIR.mkdir(parents=True, mode=0o755)
+        (DNS_DIR / "resolv.conf").write_text("".join(f"nameserver {addr}\n" for addr in inner.dns))
+        create_hop(None, FIRST, OUTER, outer)
+        create_hop(FIRST, FINAL, INNER, inner)
+    except BaseException:
+        down()
+        raise
+
+
+def status():
+    present = namespaces()
+    print("Guest stack: " + ("configured" if OWNER.exists() and {FIRST, FINAL} <= present else "down"))
+    for ns, dev in ((FIRST, OUTER), (FINAL, INNER)):
+        if ns not in present:
+            continue
+        routes = [route.strip() for family in ("-4", "-6") for route in ip(ns, family, "route", "show", "default", optional=True).splitlines()]
+        timestamps = [int(row.split()[-1]) for row in wg(ns, "show", dev, "latest-handshakes", optional=True).splitlines() if row.split()[-1].isdigit()]
+        elapsed = max(0, int(time.time()) - max(timestamps)) if timestamps and max(timestamps) else None
+        value = str(elapsed) + "s ago" if elapsed is not None else "no handshake yet"
+        print(f"{ns:12} {dev:8} {value:22} {' | '.join(routes) or 'no default route'}")
+
+
+def app_args(user, args):
+    if not OWNER.exists() or FINAL not in namespaces():
+        raise RuntimeError("Start the guest stack first")
+    return ["ip", "netns", "exec", FINAL, "runuser", "-u", user, "--", *args]
+
+
+def main():
+    if sys.platform != "linux" or os.geteuid() != 0:
+        raise RuntimeError("Run this script with sudo inside a Linux guest")
+    import fcntl
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=("up", "down", "status", "probe", "run"))
+    parser.add_argument("program", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    os.environ["PATH"] = SYSTEM_PATH
+    os.umask(0o022)
+    for binary in ("ip", "wg", "runuser"):
+        if not shutil.which(binary):
+            raise RuntimeError("Install guest dependency " + binary)
+    with LOCK.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.action == "up":
+            up()
+            status()
+        elif args.action == "down":
+            down()
+            print("Guest stack removed")
+        elif args.action == "status":
+            status()
+        elif args.action == "probe":
+            text = command(*app_args("nobody", ["curl", "-fsS", "--noproxy", "*", "--max-time", "8",
+                "https://ipwho.is/?fields=success,ip,connection,country"]), timeout=10)
+            report = json.loads(text)
+            if report.get("success") is not True:
+                raise RuntimeError("Guest lookup unavailable")
+            print(json.dumps(report, indent=2))
+        else:
+            uid = int(os.environ.get("SUDO_UID", "0"))
+            if not uid:
+                raise RuntimeError("Call run with sudo from a non-root guest user")
+            program = args.program[1:] if args.program[:1] == ["--"] else args.program
+            if not program:
+                raise RuntimeError("Specify a command after run --")
+            launch = app_args(pwd.getpwuid(uid).pw_name, program)
+    if args.action == "run":
+        os.execvpe(launch[0], launch, {"PATH": SYSTEM_PATH, "TERM": os.environ.get("TERM", "xterm")})
+
+
+def interrupted(*_):
+    raise KeyboardInterrupt
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, interrupted)
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("Interrupted")
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        sys.exit(str(error))

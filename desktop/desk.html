@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self';">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>cletch v2.08upt.full build</title>
+  <link rel="stylesheet" href="desk.css">
+  <script defer src="command-parser.js"></script>
+  <script defer src="desk.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="identity">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div><h1>cletch</h1><p>v2.08upt.full build</p></div>
+    </div>
+    <div class="mast-state"><span id="platform">Local console</span><span id="service-indicator"><i></i><span>Reading service</span></span></div>
+  </header>
+  <main>
+    <section class="path-summary" aria-label="Network path">
+      <div class="posture">
+        <span>Egress policy</span>
+        <h2 id="status" data-tone="neutral" aria-live="polite">Checking</h2>
+        <p id="posture-note">Reading local routes and filter state</p>
+      </div>
+      <div class="path-map" aria-label="Observed network interfaces">
+        <div><span class="station" aria-hidden="true"></span><small id="uplink-label">Default route</small><strong id="uplink">—</strong></div>
+        <i class="wire" aria-hidden="true"></i>
+        <div><span class="station vpn" aria-hidden="true"></span><small>VPN route</small><strong id="tunnel-path">—</strong></div>
+        <i class="wire last" aria-hidden="true"></i>
+        <div><span class="station exit" aria-hidden="true"></span><small>Observed exit</small><strong id="exit-ip">—</strong></div>
+      </div>
+    </section>
+    <div class="workbench">
+      <section class="console pane" aria-labelledby="console-title">
+        <header class="pane-head"><h2 id="console-title">Command console</h2><span id="console-state">ready</span></header>
+        <div id="output" class="console-output" role="log" aria-live="polite" aria-label="Command output" tabindex="0"></div>
+        <form id="command-form" autocomplete="off">
+          <label for="command"><span>cletch</span> $</label>
+          <input id="command" type="text" spellcheck="false" aria-label="Enter a cletch command" placeholder="help" maxlength="1024" autofocus>
+        </form>
+        <footer class="pane-foot"><span><kbd>↑</kbd> History <kbd>Tab</kbd> Complete</span><span>Type <code>recover</code> to remove rules</span></footer>
+      </section>
+      <aside class="instruments" aria-label="Network diagnostics">
+        <section class="pane activity">
+          <header class="pane-head"><h2>Live stream</h2><span class="sample-mark"><i></i><span id="sample-state">waiting</span></span></header>
+          <pre id="stream" aria-label="Local traffic samples"></pre>
+        </section>
+        <section class="pane inspector">
+          <header class="pane-head"><h2>Connection</h2><span id="lookup-state">lookup off</span></header>
+          <dl>
+            <div><dt>Local address</dt><dd id="local-ip">—</dd></div>
+            <div><dt>Gateway</dt><dd id="gateway">—</dd></div>
+            <div><dt>IPv4 / IPv6 path</dt><dd id="route-families">—</dd></div>
+            <div><dt>ISP / ASN</dt><dd id="provider">—</dd></div>
+            <div><dt>Exit location</dt><dd id="location">—</dd></div>
+            <div><dt>System DNS</dt><dd id="dns">—</dd></div>
+            <div><dt>Browser report</dt><dd id="browser">Type browser open</dd></div>
+            <div><dt>SSH forwards</dt><dd id="ssh">0 active</dd></div>
+          </dl>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self';">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Calculator</title>
+  <link rel="stylesheet" href="calculator.css">
+  <script defer src="calculator.js"></script>
+  <script defer src="keypad.js"></script>
+</head>
+<body>
+  <header id="toolbar">
+    <span id="caption">Calculator</span>
+    <button type="button" id="history" aria-label="History">◷</button>
+    <button type="button" id="mode" aria-label="Mode">▦</button>
+  </header>
+  <div id="mode-win" hidden><span>Standard</span><button type="button" id="history-win" aria-label="History">◷</button></div>
+  <section class="display" aria-label="Result">
+    <div id="expression"></div>
+    <output id="result" aria-live="polite">0</output>
+  </section>
+  <div id="memory" hidden></div>
+  <div id="keypad"></div>
+  <section id="drawer" hidden>
+    <header><strong id="drawer-title">History</strong><button type="button" id="drawer-close" aria-label="Close">×</button></header>
+    <div id="drawer-content"></div>
+  </section>
+</body>
+</html>

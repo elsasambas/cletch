@@ -1,0 +1,8 @@
+:root { color-scheme: dark; color: #eaeee9; font: 14px/1.6 ui-monospace, "SF Mono", Consolas, monospace; background: #171918; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { padding: 18px 20px; }
+#lines { white-space: pre-wrap; margin-bottom: 8px; color: #adb9b1; overflow-wrap: anywhere; max-height: 172px; overflow: auto; }
+form { display: flex; align-items: baseline; gap: 10px; }
+label { color: #96cfaa; white-space: nowrap; }
+input { border: 0; border-radius: 0; flex: 1; min-width: 60px; background: transparent; color: inherit; font: inherit; outline: none; caret-color: #96cfaa; }

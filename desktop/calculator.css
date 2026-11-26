@@ -1,0 +1,74 @@
+:root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; padding: 8px 10px 11px; display: flex; flex-direction: column; overflow: hidden; background: #eeeeec; color: #161616; user-select: none; }
+button { font: inherit; color: inherit; border: 0; cursor: default; }
+button:focus-visible { outline: 2px solid #6b9beb; outline-offset: -3px; }
+#toolbar { height: 36px; flex: 0 0 36px; display: flex; align-items: center; justify-content: space-between; -webkit-app-region: drag; }
+#toolbar button, #mode-win button { -webkit-app-region: no-drag; }
+#caption { display: none; }
+.mac #history { margin-left: 85px; }
+.mac #mode { margin-right: -2px; }
+.mac #toolbar button { width: 36px; height: 36px; border-radius: 50%; font-size: 21px; background: #dfdfdd; color: #676765; box-shadow: inset 0 0 0 .5px #0002; }
+.display { display: grid; grid-template-rows: 26px 36px; align-content: end; flex: 1; margin: 0 1px 12px; text-align: right; overflow: hidden; font-variant-numeric: tabular-nums; }
+#expression { align-self: end; font-size: 22px; white-space: nowrap; overflow: hidden; color: #747472; }
+#result { display: block; align-self: end; font-size: 32px; line-height: 36px; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; }
+#result.compact { font-size: 22px; }
+#keypad { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
+.mac #keypad button { height: 48px; border-radius: 50%; font-size: 23px; letter-spacing: -.05em; background: #dcdcdc; box-shadow: inset 0 0 0 .5px #0002; }
+.mac #keypad button.function { background: #d2d2d0; }
+.mac #keypad button:active { background: #b7b7b5; }
+#drawer { position: absolute; inset: 49px 0 0; background: #eeedeb; padding: 14px; overflow: auto; font-size: 14px; }
+#drawer header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+#drawer button { background: transparent; padding: 4px 8px; border-radius: 4px; }
+#drawer button:hover { background: #8883; }
+#drawer-content div { padding: 8px 0; text-align: right; border-bottom: 1px solid #8883; }
+#drawer-content span { display: block; opacity: .65; }
+#drawer-content strong { font-size: 20px; }
+.win { padding: 0 4px 4px; background: #f3f3f3; font-family: "Segoe UI Variable", "Segoe UI", sans-serif; }
+.win #toolbar { justify-content: flex-start; height: 32px; flex-basis: 32px; padding-left: 9px; }
+.win #toolbar button { display: none; }
+.win #caption { display: inline; font-size: 12px; }
+#mode-win { display: flex; align-items: center; justify-content: space-between; font-size: 21px; padding: 5px 10px; font-weight: 600; }
+#mode-win button { padding: 4px 8px; background: none; font-size: 22px; border-radius: 4px; }
+#mode-win button:hover { background: #8882; }
+.win .display { margin: 0 12px 6px; min-height: 76px; grid-template-rows: 21px 48px; }
+.win #expression { font-size: 14px; }
+.win #result { font-size: 46px; line-height: 48px; font-weight: 600; }
+.win #result.compact { font-size: 31px; }
+.win #keypad { gap: 2px; grid-template-rows: repeat(6, 1fr); flex: 5; min-height: 230px; }
+.win #keypad button { border-radius: 4px; font-size: 23px; background: white; border: 1px solid #0001; }
+.win #keypad button.function { background: #f7f7f7; }
+.win #keypad button.equals { background: #0067c0; color: #fff; }
+.win #keypad button:active { opacity: .66; }
+#memory { display: grid; grid-template-columns: repeat(6, 1fr); height: 37px; }
+#memory button { background: none; font-size: 12px; }
+#memory button:hover { background: #8882; }
+@media (prefers-color-scheme: dark) {
+  body { background: #21211f; color: #ebebeb; }
+  #expression { color: #9d9d9b; }
+  .mac #toolbar button { background: #343432; color: #838381; box-shadow: inset 0 0 0 .5px #0008; }
+  .mac #keypad button { background: #444444; color: #fff; box-shadow: inset 0 0 0 .5px #0008; }
+  .mac #keypad button.function { background: #4b4b4b; }
+  .mac #keypad button:active { background: #666; }
+  #drawer { background: #282826; }
+  .win { background: #202020; color: #fff; }
+  .win #keypad button { background: #3b3b3b; border-color: #ffffff09; }
+  .win #keypad button.function { background: #323232; }
+  .win #keypad button.equals { background: #60cdff; color: #092535; }
+}
+
+.mac #toolbar button { position: relative; font-size: 0; }
+.mac #history::before { content: ""; position: absolute; inset: 10px 8px 11px; border: 1.5px solid currentColor; border-radius: 3px; }
+.mac #history::after { content: ""; position: absolute; top: 11px; left: 15px; width: 1.5px; height: 14px; background: currentColor; }
+.mac #mode::before { content: ""; position: absolute; inset: 9px 12px; border: 1.5px solid currentColor; border-radius: 2.5px; }
+.mac #mode::after { content: ""; position: absolute; left: 15px; top: 12px; width: 6px; height: 2px; background: currentColor; box-shadow: 0 4px 0 currentColor, 0 8px 0 currentColor, 0 11px 0 currentColor; }
+.mac #keypad button:is([data-key="+"],[data-key="-"],[data-key="*"],[data-key="/"],[data-key="="]) { font-size: 0; position: relative; }
+.mac #keypad button:is([data-key="+"],[data-key="-"],[data-key="*"],[data-key="/"],[data-key="="])::before,
+.mac #keypad button:is([data-key="+"],[data-key="*"],[data-key="/"],[data-key="="])::after { content: ""; position: absolute; top: 50%; left: 50%; width: 17px; height: 1.7px; background: currentColor; border-radius: 2px; transform: translate(-50%,-50%); }
+.mac #keypad button[data-key="+"]::after { transform: translate(-50%,-50%) rotate(90deg); }
+.mac #keypad button[data-key="*"]::before { transform: translate(-50%,-50%) rotate(45deg); }
+.mac #keypad button[data-key="*"]::after { transform: translate(-50%,-50%) rotate(-45deg); }
+.mac #keypad button[data-key="/"]::after { height: 2.5px; width: 2.5px; background: transparent; box-shadow: 0 -6px 0 currentColor, 0 6px 0 currentColor; }
+.mac #keypad button[data-key="="]::before { transform: translate(-50%,-4px); width: 14px; }
+.mac #keypad button[data-key="="]::after { transform: translate(-50%,2px); width: 14px; }
